@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Brain Anatomy Quiz Level 1</title>
+  <style>
+    body { font-family: Arial; text-align:center; background:#eef7ff; }
+    .card { background:white; width:600px; margin:20px auto; padding:20px; border-radius:15px; box-shadow:0 0 10px rgba(0,0,0,0.2);}
+    button { padding:10px; margin:5px; width:80%; border:none; border-radius:10px; background:#1976d2; color:white; cursor:pointer;}
+    img { width:300px; margin:10px; cursor:pointer;}
+    #dropZone { border:2px dashed #aaa; padding:50px; margin-top:10px; width:300px; height:200px; display:inline-block;}
+    input { padding:8px; width:50%; margin-bottom:10px; border-radius:5px; }
+    ul { text-align:left; display:inline-block; margin-left:0; padding-left:20px;}
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+  <h2>🧠 Brain Anatomy Level</h2>
+  <p>Enter Your Name:</p>
+  <input type="text" id="studentName" placeholder="Your Name">
+  <p id="question"></p>
+
+  <img id="mainImage" src="">
+  <div id="extra"></div>
+  <div id="options"></div>
+  <p id="result"></p>
+
+  <div id="leaderboard"></div>
+</div>
+
+<!-- Firebase JS SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, push, get, child } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyBK8HNL1kb_Pl-uLr8Ejgic3NqC3KHVKWE",
+    authDomain: "anatomy---radiology-1st-stage.firebaseapp.com",
+    projectId: "anatomy---radiology-1st-stage",
+    storageBucket: "anatomy---radiology-1st-stage.firebasestorage.app",
+    messagingSenderId: "460490414733",
+    appId: "1:460490414733:web:8799d462c932b0168e20c4",
+    measurementId: "G-QWG13NRLP1",
+    databaseURL: "https://anatomy---radiology-1st-stage-default-rtdb.firebaseio.com/"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let qIndex = 0;
+let score = 0;
+let student = "";
+let answered = false;
+
+const questions = [
+  {type:"tap", q:"Tap the brain", img:"brain.png"},
+  {type:"drag", q:"Drag the brain to correct position", img:"brain.png", correctDrop:"dropZone"},
+  {type:"mcq", q:"Which lobe controls thinking?", options:["Frontal","Occipital","Temporal"], correct:0},
+  {type:"mcq", q:"Which lobe controls vision?", options:["Parietal","Occipital","Frontal"], correct:1},
+  {type:"mcq_img", q:"Identify this structure", img:"brain_pons.png", options:["Medulla","Pons","Cerebellum"], correct:1},
+  {type:"mcq_img", q:"Identify pituitary gland", img:"brain_pituitary.png", options:["Pituitary","Thalamus","Hypothalamus"], correct:0},
+  {type:"case", q:"Case: Patient has issue with balance. Which part?", options:["Cerebellum","Pons","Frontal"], correct:0}
+  // أكمل باقي 15 سؤال بنفس النمط
+];
+
+function loadQ(){
+    student = document.getElementById("studentName").value || "Unknown";
+    if(student==="") { alert("Please enter your name!"); return; }
+
+    answered = false;
+    let q = questions[qIndex];
+    document.getElementById("question").innerText = q.q;
+    document.getElementById("mainImage").src = q.img || "";
+    document.getElementById("options").innerHTML = "";
+    document.getElementById("extra").innerHTML = "";
+    document.getElementById("result").innerText = "";
+
+    if(q.type==="mcq" || q.type==="mcq_img" || q.type==="case"){
+        q.options.forEach((opt,i)=>{
+            let btn=document.createElement("button");
+            btn.innerText=opt;
+            btn.onclick=()=>check(i);
+            document.getElementById("options").appendChild(btn);
+        });
+    }
+
+    if(q.type==="tap"){
+        document.getElementById("mainImage").onclick = ()=>{
+            if(answered) return;
+            answered=true;
+            score += 5;
+            show("✅ Correct!");
+            setTimeout(nextQ, 500);
+        };
+    }
+
+    if(q.type==="drag"){
+        document.getElementById("extra").innerHTML = `
+            <img src="${q.img}" draggable="true" ondragstart="drag(event)" id="dragItem">
+            <div id="dropZone" ondrop="drop(event)" ondragover="allowDrop(event)">Drop Brain Here</div>
+        `;
+    }
+}
+
+function check(i){
+    if(answered) return;
+    answered = true;
+    let q = questions[qIndex];
+    if(i===q.correct){
+        score += 10;
+        show("✅ Correct");
+    } else {
+        show("❌ Wrong");
+    }
+    setTimeout(nextQ, 500);
+}
+
+function show(msg){ document.getElementById("result").innerText = msg; }
+
+function nextQ(){
+    qIndex++;
+    if(qIndex < questions.length){ loadQ(); }
+    else{
+        push(ref(db, "students"), {
+            name: student,
+            score: score,
+            date: new Date().toLocaleString()
+        }).then(()=> showLeaderboard());
+        document.getElementById("question").innerText =
+            "🎉 Finished! Your Score: " + score;
+        document.getElementById("options").innerHTML="";
+        document.getElementById("extra").innerHTML="";
+    }
+}
+
+// Drag & Drop
+window.allowDrop = function(ev){ ev.preventDefault(); }
+window.drag = function(ev){ ev.dataTransfer.setData("text", ev.target.id); }
+window.drop = function(ev){
+    let q = questions[qIndex];
+    let dropZoneId = q.correctDrop;
+    if(answered) return;
+    ev.preventDefault();
+    if(ev.target.id === dropZoneId){
+        answered=true;
+        score += 5;
+        show("✅ Correct placement!");
+    } else {
+        answered=true;
+        show("❌ Wrong placement!");
+    }
+    setTimeout(nextQ, 500);
+}
+
+// Leaderboard
+function showLeaderboard(){
+    const dbRef = ref(db);
+    get(child(dbRef, "students")).then((snapshot)=>{
+        if(snapshot.exists()){
+            const data = snapshot.val();
+            let html = "<h3>🏆 Leaderboard</h3><ul>";
+            for(const key in data){
+                html += `<li>${data[key].name} - Score: ${data[key].score}</li>`;
+            }
+            html += "</ul>";
+            document.getElementById("leaderboard").innerHTML = html;
+        } else {
+            document.getElementById("leaderboard").innerHTML = "No data yet.";
+        }
+    }).catch((err)=> console.error(err));
+}
+
+loadQ();
+
+</script>
+</body>
+</html>
